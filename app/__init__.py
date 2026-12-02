@@ -22,4 +22,7 @@ def create_app(config=None):
     from app.statistics import statistics
     app.register_blueprint(statistics)
 
+    from app.metrics import init_metrics
+    init_metrics(app)
+
     return app
