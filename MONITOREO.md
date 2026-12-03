@@ -52,3 +52,25 @@ Para detener, usar los mismos archivos y `down` en lugar de `up`. No agregar `-v
 - https://grafana.com/docs/grafana/latest/administration/provisioning/
 
 La validación conjunta con Docker, la imagen publicada, las evidencias y la sustentación quedan pendientes para Juan después de integrar la parte de Carolina.
+
+## Logs de Flask (Carolina)
+
+Flask escribe a `stdout`/`stderr`; en Compose consulta los eventos recientes con:
+
+```powershell
+docker compose logs --follow --tail 100 web
+```
+
+Cada línea incluye fecha UTC ISO-8601, nivel y evento. `application_started` confirma el inicio. `request_completed` incluye método, plantilla de ruta (o `unmatched`), código HTTP y duración en milisegundos. `request_failed` identifica el tipo de excepción y la ruta para localizar errores sin copiar datos de la petición. Un 500 se devuelve con un cuerpo genérico; respuestas HTTP esperadas como 404 conservan su comportamiento normal.
+
+No se registran query strings, formularios, cabeceras, cookies, IDs de rutas ni mensajes/tracebacks de excepciones. Para diagnosticar una falla, correlacionar hora, plantilla, método, estado y tipo de excepción; consultar el traceback en un entorno local controlado si hace falta. No usar `teardown_appcontext` como evento de cierre del servicio.
+
+Las métricas conservan sus hooks y etiquetas existentes; las solicitudes se registran una vez y las solicitudes frecuentes a `/metrics` no se incluyen en los contadores Prometheus. Las pruebas unitarias de logs cubren formato UTC, eventos, aislamiento de handlers y ausencia de datos sensibles.
+
+## Controles DevSecOps (Carolina)
+
+En PR hacia `prod`, push a `prod` y ejecución manual, el job `security` ejecuta Gitleaks y construye la imagen runtime una sola vez para que Trivy analice esa misma imagen. Los informes de Trivy y Gitleaks se conservan como artefactos aunque el escaneo encuentre hallazgos. Se bloquea el job si Gitleaks detecta un secreto o Trivy encuentra vulnerabilidades HIGH/CRITICAL; estos resultados también bloquean la publicación. Trivy no descarta hallazgos sin corrección disponible.
+
+En push a `prod`, el job de publicación recibe y publica el artefacto de imagen analizado por su SHA; no reconstruye una segunda imagen. Gitleaks analiza los archivos del checkout actual, no el historial Git; no se ejecutó una auditoría retroactiva. El informe SARIF se genera con valores redactados. Los secretos reales hallados deben rotarse con su propietario. No se deben incluir valores reales en tickets o logs. Las claves y contraseñas públicas exclusivas de servicios temporales de prueba no son credenciales de producción y no se agregan excepciones globales para ellas.
+
+La ejecución local de pytest y las verificaciones remotas de estos escáneres quedan sujetas a la disponibilidad del entorno y a una ejecución real de GitHub Actions.

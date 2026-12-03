@@ -46,9 +46,77 @@ jobs:
         with:
           name: resultados-pytest
           path: test-results/pytest.xml
+  security:
+    name: Secretos y vulnerabilidades de imagen
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - name: Buscar secretos en el cambio
+        id: gitleaks
+        continue-on-error: true
+        run: >-
+          docker run --rm -v "$PWD:/path" -w /path
+          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
+          dir --redact --report-format sarif --report-path /path/gitleaks-report.sarif .
+      - name: Guardar informe Gitleaks incluso si hay hallazgos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-report
+          path: gitleaks-report.sarif
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Construir imagen una vez para analizarla
+        run: >-
+          docker build --target runtime
+          --label org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          --label org.opencontainers.image.revision=${{ github.sha }}
+          --tag moviemanager:${{ github.sha }} .
+      - name: Analizar vulnerabilidades altas y críticas
+        id: trivy
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: moviemanager:${{ github.sha }}
+          format: json
+          output: trivy-image-report.json
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: Guardar informe Trivy incluso si hay hallazgos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-image-report
+          path: trivy-image-report.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Transferir imagen analizada para publicación
+        if: github.event_name == 'push' && github.ref == 'refs/heads/prod'
+        run: docker save moviemanager:${{ github.sha }} -o moviemanager-image.tar
+      - name: Guardar imagen analizada
+        if: github.event_name == 'push' && github.ref == 'refs/heads/prod'
+        uses: actions/upload-artifact@v4
+        with:
+          name: moviemanager-image
+          path: moviemanager-image.tar
+          retention-days: 1
+      - name: Aplicar política de seguridad
+        if: always()
+        env:
+          GITLEAKS_OUTCOME: ${{ steps.gitleaks.outcome }}
+          TRIVY_OUTCOME: ${{ steps.trivy.outcome }}
+        run: |
+          if [ "$GITLEAKS_OUTCOME" != "success" ] || [ "$TRIVY_OUTCOME" != "success" ]; then
+            echo "Bloqueado: Gitleaks y Trivy deben aprobar antes de publicar. Revisa los informes conservados." >&2
+            exit 1
+          fi
   publish:
-    name: Construir y publicar en GHCR
-    needs: tests
+    name: Publicar en GHCR
+    needs: [tests, security]
     if: github.event_name == 'push' && github.ref == 'refs/heads/prod'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -56,7 +124,6 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v6
       - name: Preparar nombre y etiquetas
         id: image
         shell: bash
@@ -70,17 +137,19 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Construir y publicar
-        uses: docker/build-push-action@v6
+      - name: Descargar imagen previamente analizada
+        uses: actions/download-artifact@v4
         with:
-          context: .
-          push: true
-          tags: |
-            ${{ steps.image.outputs.name }}:latest
-            ${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+          name: moviemanager-image
+      - name: Cargar y etiquetar imagen analizada
+        run: |
+          docker load --input moviemanager-image.tar
+          docker tag moviemanager:${GITHUB_SHA} "${{ steps.image.outputs.name }}:latest"
+          docker tag moviemanager:${GITHUB_SHA} "${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}"
+      - name: Publicar imagen analizada
+        run: |
+          docker push "${{ steps.image.outputs.name }}:latest"
+          docker push "${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}"
       - name: Registrar artefacto publicado
         env:
           IMAGE: ${{ steps.image.outputs.name }}

@@ -121,3 +121,5 @@ Si el proyecto creciera, podríamos usar Terraform para aprovisionar una máquin
 | IaC | Describir entornos y recursos de forma reproducible | Compose define el entorno local; Terraform podría aprovisionar recursos de nube en una evolución futura |
 
 CI verifica el cambio, CD prepara su artefacto e IaC describe el entorno donde puede ejecutarse.
+
+Los logs de Flask y los controles DevSecOps están descritos en la sección correspondiente de [MONITOREO.md](MONITOREO.md). La publicación GHCR requiere pruebas, Gitleaks y Trivy aprobados.
