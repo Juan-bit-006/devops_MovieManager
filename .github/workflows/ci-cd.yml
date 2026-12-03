@@ -86,6 +86,7 @@ jobs:
           output: trivy-image-report.json
           severity: HIGH,CRITICAL
           exit-code: "1"
+          timeout: 15m
       - name: Guardar informe Trivy incluso si hay hallazgos
         if: always()
         uses: actions/upload-artifact@v4
@@ -94,11 +95,37 @@ jobs:
           path: trivy-image-report.json
           if-no-files-found: warn
           retention-days: 30
+      - name: Mostrar resumen de vulnerabilidades
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report = Path("trivy-image-report.json")
+          if not report.exists():
+              summary = "Trivy no genero un informe; revisar los logs del escaner.\n"
+          else:
+              data = json.loads(report.read_text())
+              rows = []
+              for result in data.get("Results", []):
+                  for item in result.get("Vulnerabilities", []):
+                      values = [item.get(key, "") for key in (
+                          "PkgName", "VulnerabilityID", "Severity", "InstalledVersion", "FixedVersion")]
+                      values[-1] = values[-1] or "Sin correccion disponible"
+                      rows.append(" | ".join(str(value).replace("|", "/").replace("\n", " ") for value in values))
+              summary = f"Hallazgos HIGH/CRITICAL: {len(rows)}\n\n"
+              summary += "Paquete | CVE | Severidad | Instalada | Corregida\n--- | --- | --- | --- | ---\n"
+              summary += "\n".join(rows) + "\n\nConsultar tambien el JSON completo; este resumen no sustituye la politica de seguridad.\n"
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
+              output.write(summary)
+          PY
       - name: Transferir imagen analizada para publicación
-        if: github.event_name == 'push' && github.ref == 'refs/heads/prod'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/prod' && steps.gitleaks.outcome == 'success' && steps.trivy.outcome == 'success'
         run: docker save moviemanager:${{ github.sha }} -o moviemanager-image.tar
       - name: Guardar imagen analizada
-        if: github.event_name == 'push' && github.ref == 'refs/heads/prod'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/prod' && steps.gitleaks.outcome == 'success' && steps.trivy.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: moviemanager-image
@@ -110,6 +137,7 @@ jobs:
           GITLEAKS_OUTCOME: ${{ steps.gitleaks.outcome }}
           TRIVY_OUTCOME: ${{ steps.trivy.outcome }}
         run: |
+          echo "Resultados: Gitleaks=$GITLEAKS_OUTCOME Trivy=$TRIVY_OUTCOME"
           if [ "$GITLEAKS_OUTCOME" != "success" ] || [ "$TRIVY_OUTCOME" != "success" ]; then
             echo "Bloqueado: Gitleaks y Trivy deben aprobar antes de publicar. Revisa los informes conservados." >&2
             exit 1
