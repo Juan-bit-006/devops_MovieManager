@@ -1,6 +1,6 @@
 # Organización de la entrega
 
-Documento de apoyo para Carolina y Juan José. Las instrucciones de instalación, uso de GHCR y respuestas de CI, CD e IaC están en [README.md](README.md).
+Guía de pruebas, evidencias y verificación de la entrega. Las instrucciones de instalación, uso de GHCR y respuestas de CI, CD e IaC están en [README.md](README.md).
 
 ## Funcionalidades
 

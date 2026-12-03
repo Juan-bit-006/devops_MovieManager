@@ -1,4 +1,4 @@
-# Monitoreo de Juan
+# Monitoreo, logs y seguridad
 
 Flujo: Flask `/metrics` → Prometheus → Grafana. La fuente y el dashboard se cargan desde archivos versionados, sin configurarlos manualmente en la interfaz.
 
@@ -51,9 +51,7 @@ Para detener, usar los mismos archivos y `down` en lugar de `up`. No agregar `-v
 - https://prometheus.github.io/client_python/registry/
 - https://grafana.com/docs/grafana/latest/administration/provisioning/
 
-La validación conjunta con Docker, la imagen publicada, las evidencias y la sustentación quedan pendientes para Juan después de integrar la parte de Carolina.
-
-## Logs de Flask (Carolina)
+## Logs de Flask
 
 Flask escribe a `stdout`/`stderr`; en Compose consulta los eventos recientes con:
 
@@ -69,7 +67,7 @@ No se registran query strings, formularios, cabeceras, cookies, IDs de rutas ni 
 
 Las métricas conservan sus hooks y etiquetas existentes; las solicitudes se registran una vez y las solicitudes frecuentes a `/metrics` no se incluyen en los contadores Prometheus. Las pruebas unitarias de logs cubren formato UTC, eventos, aislamiento de handlers y ausencia de datos sensibles.
 
-## Controles DevSecOps (Carolina)
+## Controles DevSecOps
 
 En PR hacia `prod`, push a `prod` y ejecución manual, el job `security` ejecuta Gitleaks y construye la imagen runtime una sola vez para que Trivy analice esa misma imagen. Los informes de Trivy y Gitleaks se conservan como artefactos aunque el escaneo encuentre hallazgos. Se bloquea el job si Gitleaks detecta un secreto o Trivy encuentra vulnerabilidades HIGH/CRITICAL; estos resultados también bloquean la publicación. Trivy no descarta hallazgos sin corrección disponible.
 
@@ -77,26 +75,20 @@ En push a `prod`, el job de publicación recibe y publica el artefacto de imagen
 
 La transferencia de la imagen solo se ejecuta cuando ambos escáneres aprueban. El paso de política imprime los resultados individuales: un check visual después de `continue-on-error` no garantiza que el escáner haya aprobado; se evalúa su `outcome` original.
 
-La ejecución local de pytest y las verificaciones remotas de estos escáneres quedan sujetas a la disponibilidad del entorno y a una ejecución real de GitHub Actions.
+## Validación de la imagen
 
-## Validación local integrada y cambio de imagen base
+El Dockerfile usa la imagen oficial `python:3.12-alpine3.23` y actualiza sus paquetes con `apk upgrade --no-cache`. Esta variante sustituyó la base Debian después de comparar los análisis HIGH/CRITICAL. Se conserva la política bloqueante de Trivy, sin exclusiones ni `ignore-unfixed`.
 
-Se ejecutaron las 33 pruebas unitarias y de integración con PostgreSQL temporal en Docker. Gitleaks aprobó sobre una copia de los archivos versionados, sin `.env`. La aplicación respondió 200 en catálogo, estadísticas y métricas; Prometheus mostró el objetivo `moviemanager` en UP y series HTTP recolectadas. Grafana respondió 200 en `/api/health` y sus logs confirmaron la carga de dashboards. La comprobación autenticada de los paneles queda pendiente: las credenciales del entorno devolvieron 401, posiblemente porque el volumen conserva una contraseña anterior. No se restablecieron usuarios ni contraseñas.
+Alpine usa musl, mientras que Debian usa glibc. Las dependencias actuales instalaron sus wheels musllinux en linux/amd64 y se verificaron con PostgreSQL mediante la suite completa. Cambios futuros de arquitectura o dependencias requieren repetir la construcción, pruebas y análisis. Consultar el soporte vigente en las [versiones de Alpine](https://alpinelinux.org/releases/).
 
-El análisis local con Trivy 0.70.0 encontró inicialmente 54 hallazgos HIGH de Debian y ninguno HIGH/CRITICAL en paquetes Python. Actualizar los paquetes del sistema en el Dockerfile corrigió `CVE-2026-124851` en `libzstd1`, de `1.5.7+dfsg-1` a `1.5.7+dfsg-1+deb13u1`. El segundo análisis encontró 53 hallazgos HIGH, correspondientes a 13 CVE distintas, sin versión corregida indicada: 46 con estado `affected` y siete con estado `fix_deferred`. Estos números describen los informes locales; cambiarán cuando se actualicen la imagen o la base de vulnerabilidades.
-
-Se compararon variantes oficiales de Python 3.12. La base Bookworm sin actualizar reportó 94 hallazgos HIGH/CRITICAL y no se adoptó. La base Alpine 3.23 sin actualizar reportó 23, todos con correcciones disponibles. La imagen completa MovieManager sobre Alpine, después de `apk upgrade --no-cache` e instalar las mismas dependencias Python, obtuvo **0 hallazgos HIGH/CRITICAL** y código de salida 0. El informe identifica Alpine 3.23.8 y contiene análisis de paquetes del sistema y Python. No se añadieron excepciones, `ignore-unfixed` ni se redujo la severidad de bloqueo. Cero hallazgos con estos filtros no significa ausencia de cualquier vulnerabilidad.
-
-El Dockerfile ahora usa `python:3.12-alpine3.23`. Alpine usa musl, mientras que Debian usa glibc; `psycopg2-binary==2.9.10` y MarkupSafe instalaron sus wheels musllinux en linux/amd64. Cambios futuros de arquitectura o dependencias requieren repetir la construcción y pruebas. La rama 3.23 mantiene soporte para su repositorio main hasta noviembre de 2027 según las [versiones de Alpine](https://alpinelinux.org/releases/).
-
-Los informes están localmente en `test-results/trivy-before.json` y `test-results/trivy-after.json` (Debian), `test-results/trivy-bookworm-base.json`, `test-results/trivy-alpine-base.json`, `test-results/trivy-alpine-runtime.json` y `test-results/gitleaks-local.sarif`. Esa carpeta está ignorada por Git. El bloqueo se resolvió en el análisis local de la nueva imagen; falta ejecutar Actions sobre estos commits y confirmar su publicación en GHCR.
-
-Para repetir Trivy desde PowerShell después de reconstruir la imagen:
+Para repetir Trivy desde PowerShell:
 
 ```powershell
-docker build --pull --no-cache --target runtime -t moviemanager:security-fixed .
+docker build --pull --no-cache --target runtime -t moviemanager:security-check .
 New-Item -ItemType Directory -Force test-results | Out-Null
-docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v moviemanager_trivy_cache:/root/.cache/trivy -v "${PWD}/test-results:/reports" aquasec/trivy:0.70.0 image --timeout 15m --quiet --severity HIGH,CRITICAL --exit-code 1 --format json --output /reports/trivy-after.json moviemanager:security-fixed
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v moviemanager_trivy_cache:/root/.cache/trivy -v "${PWD}/test-results:/reports" aquasec/trivy:0.70.0 image --timeout 15m --quiet --severity HIGH,CRITICAL --exit-code 1 --format json --output /reports/trivy-image-report.json moviemanager:security-check
 ```
 
-El código 1 puede indicar hallazgos: comprobar el JSON y los logs para distinguirlos de errores de descarga o ejecución. La caché evita volver a descargar la base completa. El workflow conserva la política bloqueante y añade un resumen de paquetes/CVE al log y al resumen de Actions.
+El código 1 puede indicar hallazgos: comprobar el JSON y los logs para distinguirlos de errores de descarga o ejecución. Cero hallazgos con estos filtros no garantiza ausencia de cualquier vulnerabilidad. Los informes locales se guardan en `test-results/`, ignorada por Git; Actions conserva sus propios artefactos. Cada nueva versión debe volver a analizarse. La caché evita descargar la base completa en cada ejecución.
+
+Para validar el conjunto, ejecutar las pruebas de ENTREGA.md, comprobar el objetivo de Prometheus, generar tráfico real y revisar los paneles de Grafana y los logs. Confirmar después una ejecución exitosa de Actions y ejecutar la imagen publicada por su etiqueta SHA. La validación local no sustituye las evidencias de la versión publicada.

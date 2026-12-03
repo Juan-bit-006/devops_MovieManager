@@ -1,6 +1,6 @@
 # MovieManager
 
-Monitoreo de Juan: configuración y pasos en [MONITOREO.md](MONITOREO.md). Traspaso de logs y seguridad a Carolina: [INSTRUCCIONES_CAROLINA.md](INSTRUCCIONES_CAROLINA.md). La validación conjunta queda pendiente.
+Configuración de métricas, Grafana, logs y seguridad en [MONITOREO.md](MONITOREO.md). Pruebas y checklist de entrega en [ENTREGA.md](ENTREGA.md).
 
 Aplicación de **Carolina y Juan José** para gestionar películas con CRUD, búsqueda y estadísticas. Tecnologías: Python 3.12, Flask, PostgreSQL 16, Docker, Docker Compose, pytest, GitHub Actions y GitHub Container Registry (GHCR).
 
