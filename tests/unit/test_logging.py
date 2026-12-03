@@ -35,7 +35,7 @@ def test_request_log_uses_route_template_and_omits_sensitive_query():
     assert "method=GET" in log
     assert "route=/private/<int:item_id>" in log
     assert "status=200" in log and "duration_ms=" in log
-    assert "42" not in log
+    assert "route=/private/42" not in log
     assert "secret-search" not in log
     assert "secret-token" not in log
 

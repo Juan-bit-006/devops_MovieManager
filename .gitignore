@@ -18,3 +18,6 @@ __pycache__/
 Thumbs.db
 .pytest_cache/
 test-results/
+
+# Coordinación local; no forma parte de la entrega.
+/INSTRUCCIONES_CAROLINA.md

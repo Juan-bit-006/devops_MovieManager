@@ -1,6 +1,6 @@
 # Organización de la entrega
 
-Documento de apoyo para Carolina y Juan José. Las instrucciones de instalación, uso de GHCR y respuestas de CI, CD e IaC están en [README.md](README.md).
+Guía de pruebas, evidencias y verificación de la entrega. Las instrucciones de instalación, uso de GHCR y respuestas de CI, CD e IaC están en [README.md](README.md).
 
 ## Funcionalidades
 
@@ -60,7 +60,7 @@ No necesitamos una carpeta independiente de regresión: las pruebas unitarias y 
 | Construir y publicar en GHCR si las pruebas pasan | Automático | Imagen con etiquetas `latest` y `sha-...` |
 | Descargar la imagen, configurar variables y arrancar Compose | Manual | Aplicación ejecutándose desde el artefacto publicado |
 
-Los PR y las ejecuciones manuales del workflow solo ejecutan pruebas. La publicación requiere el evento `push` sobre `prod` y que el job `tests` haya aprobado. El workflow impide publicar si falla ese job; impedir además el merge de un PR fallido requiere configurar la comprobación como obligatoria en las reglas de protección de la rama.
+Los PR y las ejecuciones manuales del workflow ejecutan pruebas y controles de seguridad. La publicación requiere el evento `push` sobre `prod` y que los jobs `tests` y `security` hayan aprobado. El workflow impide publicar si falla cualquiera de esos jobs; impedir además el merge de un PR fallido requiere configurar sus comprobaciones como obligatorias en las reglas de protección de la rama.
 
 ## Evidencias y checklist final de entrega
 

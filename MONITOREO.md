@@ -1,4 +1,4 @@
-# Monitoreo de Juan
+# Monitoreo, logs y seguridad
 
 Flujo: Flask `/metrics` → Prometheus → Grafana. La fuente y el dashboard se cargan desde archivos versionados, sin configurarlos manualmente en la interfaz.
 
@@ -37,7 +37,7 @@ Las pruebas nuevas verifican contadores, tiempos, etiquetas acotadas, respuestas
 
 ## Imagen publicada (paso conjunto posterior)
 
-La imagen que estaba publicada antes de estos cambios no incluye `/metrics`. Después de integrar y publicar la nueva versión, usar su etiqueta SHA:
+No asumir que `latest` contiene los cambios locales de monitoreo, logs o imagen base. Después de integrar estos commits y confirmar una publicación exitosa, usar su etiqueta SHA:
 
 ```powershell
 $env:MOVIEMANAGER_IMAGE = 'ghcr.io/juan-bit-006/devops_moviemanager:sha-REEMPLAZAR'
@@ -51,9 +51,7 @@ Para detener, usar los mismos archivos y `down` en lugar de `up`. No agregar `-v
 - https://prometheus.github.io/client_python/registry/
 - https://grafana.com/docs/grafana/latest/administration/provisioning/
 
-La validación conjunta con Docker, la imagen publicada, las evidencias y la sustentación quedan pendientes para Juan después de integrar la parte de Carolina.
-
-## Logs de Flask (Carolina)
+## Logs de Flask
 
 Flask escribe a `stdout`/`stderr`; en Compose consulta los eventos recientes con:
 
@@ -65,12 +63,32 @@ Cada línea incluye fecha UTC ISO-8601, nivel y evento. `application_started` co
 
 No se registran query strings, formularios, cabeceras, cookies, IDs de rutas ni mensajes/tracebacks de excepciones. Para diagnosticar una falla, correlacionar hora, plantilla, método, estado y tipo de excepción; consultar el traceback en un entorno local controlado si hace falta. No usar `teardown_appcontext` como evento de cierre del servicio.
 
+`run.py` desactiva el registro de acceso con URL completa de Werkzeug mediante un request handler propio. Los hooks de Flask siguen registrando las solicitudes con plantillas; esto evita que el servidor duplique un acceso incluyendo sus parámetros de búsqueda.
+
 Las métricas conservan sus hooks y etiquetas existentes; las solicitudes se registran una vez y las solicitudes frecuentes a `/metrics` no se incluyen en los contadores Prometheus. Las pruebas unitarias de logs cubren formato UTC, eventos, aislamiento de handlers y ausencia de datos sensibles.
 
-## Controles DevSecOps (Carolina)
+## Controles DevSecOps
 
 En PR hacia `prod`, push a `prod` y ejecución manual, el job `security` ejecuta Gitleaks y construye la imagen runtime una sola vez para que Trivy analice esa misma imagen. Los informes de Trivy y Gitleaks se conservan como artefactos aunque el escaneo encuentre hallazgos. Se bloquea el job si Gitleaks detecta un secreto o Trivy encuentra vulnerabilidades HIGH/CRITICAL; estos resultados también bloquean la publicación. Trivy no descarta hallazgos sin corrección disponible.
 
 En push a `prod`, el job de publicación recibe y publica el artefacto de imagen analizado por su SHA; no reconstruye una segunda imagen. Gitleaks analiza los archivos del checkout actual, no el historial Git; no se ejecutó una auditoría retroactiva. El informe SARIF se genera con valores redactados. Los secretos reales hallados deben rotarse con su propietario. No se deben incluir valores reales en tickets o logs. Las claves y contraseñas públicas exclusivas de servicios temporales de prueba no son credenciales de producción y no se agregan excepciones globales para ellas.
 
-La ejecución local de pytest y las verificaciones remotas de estos escáneres quedan sujetas a la disponibilidad del entorno y a una ejecución real de GitHub Actions.
+La transferencia de la imagen solo se ejecuta cuando ambos escáneres aprueban. El paso de política imprime los resultados individuales: un check visual después de `continue-on-error` no garantiza que el escáner haya aprobado; se evalúa su `outcome` original.
+
+## Validación de la imagen
+
+El Dockerfile usa la imagen oficial `python:3.12-alpine3.23` y actualiza sus paquetes con `apk upgrade --no-cache`. Esta variante sustituyó la base Debian después de comparar los análisis HIGH/CRITICAL. Se conserva la política bloqueante de Trivy, sin exclusiones ni `ignore-unfixed`.
+
+Alpine usa musl, mientras que Debian usa glibc. Las dependencias actuales instalaron sus wheels musllinux en linux/amd64 y se verificaron con PostgreSQL mediante la suite completa. Cambios futuros de arquitectura o dependencias requieren repetir la construcción, pruebas y análisis. Consultar el soporte vigente en las [versiones de Alpine](https://alpinelinux.org/releases/).
+
+Para repetir Trivy desde PowerShell:
+
+```powershell
+docker build --pull --no-cache --target runtime -t moviemanager:security-check .
+New-Item -ItemType Directory -Force test-results | Out-Null
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v moviemanager_trivy_cache:/root/.cache/trivy -v "${PWD}/test-results:/reports" aquasec/trivy:0.70.0 image --timeout 15m --quiet --severity HIGH,CRITICAL --exit-code 1 --format json --output /reports/trivy-image-report.json moviemanager:security-check
+```
+
+El código 1 puede indicar hallazgos: comprobar el JSON y los logs para distinguirlos de errores de descarga o ejecución. Cero hallazgos con estos filtros no garantiza ausencia de cualquier vulnerabilidad. Los informes locales se guardan en `test-results/`, ignorada por Git; Actions conserva sus propios artefactos. Cada nueva versión debe volver a analizarse. La caché evita descargar la base completa en cada ejecución.
+
+Para validar el conjunto, ejecutar las pruebas de ENTREGA.md, comprobar el objetivo de Prometheus, generar tráfico real y revisar los paneles de Grafana y los logs. Confirmar después una ejecución exitosa de Actions y ejecutar la imagen publicada por su etiqueta SHA. La validación local no sustituye las evidencias de la versión publicada.

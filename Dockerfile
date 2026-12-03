@@ -1,10 +1,13 @@
 
-FROM python:3.12-slim AS base
+FROM python:3.12-alpine3.23 AS base
 
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+
+# Incorporar parches disponibles después de publicarse la imagen base.
+RUN apk upgrade --no-cache
 
 COPY requirements.txt .
 
