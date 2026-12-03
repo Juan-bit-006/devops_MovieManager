@@ -4,6 +4,8 @@ Monitoreo de Juan: configuración y pasos en [MONITOREO.md](MONITOREO.md). Trasp
 
 Aplicación de **Carolina y Juan José** para gestionar películas con CRUD, búsqueda y estadísticas. Tecnologías: Python 3.12, Flask, PostgreSQL 16, Docker, Docker Compose, pytest, GitHub Actions y GitHub Container Registry (GHCR).
 
+La imagen de Flask usa Python 3.12 sobre Alpine 3.23 y actualiza sus paquetes con `apk upgrade --no-cache`. Se verificó la compatibilidad de las dependencias actuales con musl y PostgreSQL. El cambio permite superar el análisis local HIGH/CRITICAL sin excluir vulnerabilidades; cada nueva imagen debe volver a analizarse.
+
 Repositorio: [MovieManager, rama prod](https://github.com/Juan-bit-006/devops_MovieManager/tree/prod).
 
 ## Obtener el proyecto
@@ -53,7 +55,7 @@ Abrir http://localhost:5000.
 
 `.github/workflows/ci-cd.yml` se ejecuta en PR hacia `prod`, push a `prod` y ejecución manual. `tests` prepara Python 3.12 y PostgreSQL 16, instala dependencias, ejecuta pytest y conserva el informe JUnit incluso ante fallos.
 
-`publish` depende de `tests` y publica solamente por push a `prod`. Si fallan pruebas no publica. PR y ejecución manual solo prueban. La publicación usa `GITHUB_TOKEN` con `packages: write` y construye la última etapa del Dockerfile (`runtime`).
+`publish` depende de `tests` y `security` y publica solamente por push a `prod`. PR y ejecución manual ejecutan pruebas y controles de seguridad. El job `security` construye y analiza la etapa `runtime`; si Gitleaks o Trivy fallan, bloquea la publicación. En push a `prod`, transfiere esa misma imagen al job `publish`, que la publica sin reconstruir usando `GITHUB_TOKEN` con `packages: write`.
 
 Etiquetas configuradas:
 
