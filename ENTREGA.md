@@ -88,3 +88,5 @@ Para la evidencia de fallo, usar una rama de demostración: cambiar deliberadame
 
 - [ ] Comprobar el acceso del evaluador al repositorio y al paquete.
 - [ ] Completar los enlaces pendientes de las evidencias técnicas.
+
+Además, el job `security` ejecuta Gitleaks y Trivy. Sus hallazgos bloqueantes impiden la publicación; Trivy analiza una imagen runtime y esa misma imagen se transfiere al job `publish` para evitar una segunda construcción. Consulta los informes como artefactos de la ejecución y los pasos operativos en [MONITOREO.md](MONITOREO.md).
