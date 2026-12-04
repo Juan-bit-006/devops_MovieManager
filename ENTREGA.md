@@ -12,25 +12,25 @@ Guía de pruebas, evidencias y verificación de la entrega. Las instrucciones de
 
 Toda la suite con PostgreSQL temporal, sin usar los datos normales:
 
-```powershell
+```bash
 docker compose -p moviemanager-check -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
 docker compose -p moviemanager-check -f docker-compose.test.yml down
 ```
 
 El primer comando devuelve el código de salida de pytest. El servidor temporal no publica puertos ni comparte volumen con la aplicación.
 
-Para unitarias con Python:
+Para unitarias con Python, activar primero el entorno virtual según Linux o Git Bash de Windows, como indica README:
 
-```powershell
-.\.venv\Scripts\python -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python -m pytest tests/unit -v
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest tests/unit -v
 ```
 
 Para toda la suite sin Docker, crear una base exclusiva `moviemanager_test` y configurar `DB_HOST`, `DB_PORT`, `DB_USER` y `DB_PASSWORD` para ese PostgreSQL:
 
-```powershell
-$env:DB_NAME = 'moviemanager_test'
-.\.venv\Scripts\python -m pytest -v --junitxml=test-results/pytest.xml
+```bash
+export DB_NAME='moviemanager_test'
+python -m pytest -v --junitxml=test-results/pytest.xml
 ```
 
 Las pruebas de integración vacían la tabla antes y después de cada caso. Rechazan nombres de base que no terminen en `_test` y fallan si falta conexión.

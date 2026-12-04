@@ -4,9 +4,9 @@ Flujo: Flask `/metrics` → Prometheus → Grafana. La fuente y el dashboard se 
 
 ## Arranque local
 
-Iniciar Docker Desktop en modo Linux. Preparar `.env` siguiendo README y agregar `GRAFANA_ADMIN_USER=admin` y una contraseña aleatoria en `GRAFANA_ADMIN_PASSWORD`. No sobrescribir un `.env` existente ni subirlo a Git.
+Los comandos usan Bash (Linux o Git Bash de Windows). Iniciar Docker Engine en Linux o Docker Desktop con contenedores Linux en Windows. Preparar `.env` siguiendo README, incluyendo las credenciales de Grafana. No sobrescribir un `.env` existente ni subirlo a Git.
 
-```powershell
+```bash
 docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up --build -d
 ```
 
@@ -29,22 +29,23 @@ La instrumentación usa un registro por instancia Flask y está diseñada para e
 
 ## Pruebas del código
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest tests/unit -v -p no:cacheprovider
+```bash
+python -m pytest tests/unit -v -p no:cacheprovider
 ```
 
-Las pruebas nuevas verifican contadores, tiempos, etiquetas acotadas, respuestas 500, exclusión del scraping y aislamiento entre instancias de Flask. La suite completa requiere la base temporal descrita en ENTREGA.md.
+Activar primero el entorno virtual según Linux o Git Bash de Windows, como indica README. Las pruebas verifican contadores, tiempos, etiquetas acotadas, respuestas 500, exclusión del scraping y aislamiento entre instancias de Flask. La suite completa requiere la base temporal descrita en ENTREGA.md.
 
-## Imagen publicada (paso conjunto posterior)
+## Imagen publicada
 
 No asumir que `latest` contiene los cambios locales de monitoreo, logs o imagen base. Después de integrar estos commits y confirmar una publicación exitosa, usar su etiqueta SHA:
 
-```powershell
-$env:MOVIEMANAGER_IMAGE = 'ghcr.io/juan-bit-006/devops_moviemanager:sha-REEMPLAZAR'
+```bash
+export MOVIEMANAGER_IMAGE='ghcr.io/juan-bit-006/devops_moviemanager:sha-REEMPLAZAR'
+docker pull "$MOVIEMANAGER_IMAGE"
 docker compose -f docker-compose.yml -f docker-compose.ghcr.yml -f docker-compose.monitoring.yml up -d --no-build
 ```
 
-Para detener, usar los mismos archivos y `down` en lugar de `up`. No agregar `-v` si se quieren conservar los datos.
+Reemplazar `sha-REEMPLAZAR` por una etiqueta publicada antes de ejecutar. También se puede guardar `MOVIEMANAGER_IMAGE` en `.env`, como explica README, para reutilizarla en terminales nuevas. Para detener, usar los mismos archivos y `down` en lugar de `up`. No agregar `-v` si se quieren conservar los datos.
 
 ## Referencias
 
@@ -55,7 +56,7 @@ Para detener, usar los mismos archivos y `down` en lugar de `up`. No agregar `-v
 
 Flask escribe a `stdout`/`stderr`; en Compose consulta los eventos recientes con:
 
-```powershell
+```bash
 docker compose logs --follow --tail 100 web
 ```
 
@@ -81,12 +82,13 @@ El Dockerfile usa la imagen oficial `python:3.12-alpine3.23` y actualiza sus paq
 
 Alpine usa musl, mientras que Debian usa glibc. Las dependencias actuales instalaron sus wheels musllinux en linux/amd64 y se verificaron con PostgreSQL mediante la suite completa. Cambios futuros de arquitectura o dependencias requieren repetir la construcción, pruebas y análisis. Consultar el soporte vigente en las [versiones de Alpine](https://alpinelinux.org/releases/).
 
-Para repetir Trivy desde PowerShell:
+Para repetir Trivy desde Bash (Linux o Git Bash). La variable de ruta utiliza el formato Windows cuando está disponible; `MSYS_NO_PATHCONV=1` evita que Git Bash transforme los destinos Linux de los montajes:
 
-```powershell
+```bash
 docker build --pull --no-cache --target runtime -t moviemanager:security-check .
-New-Item -ItemType Directory -Force test-results | Out-Null
-docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v moviemanager_trivy_cache:/root/.cache/trivy -v "${PWD}/test-results:/reports" aquasec/trivy:0.70.0 image --timeout 15m --quiet --severity HIGH,CRITICAL --exit-code 1 --format json --output /reports/trivy-image-report.json moviemanager:security-check
+mkdir -p test-results
+project_dir="$(pwd -W 2>/dev/null || pwd)"
+MSYS_NO_PATHCONV=1 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v moviemanager_trivy_cache:/root/.cache/trivy -v "${project_dir}/test-results:/reports" aquasec/trivy:0.70.0 image --timeout 15m --quiet --severity HIGH,CRITICAL --exit-code 1 --format json --output /reports/trivy-image-report.json moviemanager:security-check
 ```
 
 El código 1 puede indicar hallazgos: comprobar el JSON y los logs para distinguirlos de errores de descarga o ejecución. Cero hallazgos con estos filtros no garantiza ausencia de cualquier vulnerabilidad. Los informes locales se guardan en `test-results/`, ignorada por Git; Actions conserva sus propios artefactos. Cada nueva versión debe volver a analizarse. La caché evita descargar la base completa en cada ejecución.
